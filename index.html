@@ -77,7 +77,7 @@ body.dark .workspace-tab{background:transparent}body.dark .workspace-tab.active,
 #mdl{position:fixed;inset:0;background:rgba(10,20,45,.55);display:grid;place-items:center;z-index:50;padding:16px}#mdl[hidden]{display:none}
 .mbox{background:#fff;border-radius:18px;padding:20px;width:min(760px,100%);max-height:92vh;overflow:auto}
 #mFrame{width:100%;height:400px;border:1px solid var(--bd);border-radius:10px;background:#fff}
-.mbox .go{width:auto;margin:0;padding:11px 24px}.go:disabled{opacity:.5;cursor:not-allowed}
+.mbox .go{width:auto;margin:0;padding:11px 24px}.go:disabled,button:disabled{opacity:.5;cursor:not-allowed}
 .wsec{margin-top:14px}.wsec .hint{margin:0 0 6px}
 body.dark .wkb{background:#1d3155;border-color:#405783}body.dark .mbox{background:#172747}
 @media print{.wkb,#mdl{display:none!important}}
@@ -136,8 +136,8 @@ body.dark .wkb{background:#1d3155;border-color:#405783}body.dark .mbox{backgroun
  <div class="sec"><div class="mono">Every Saturday</div><h2>Weekly customer emails</h2>
   <div class="panel"><div class="top2"><div><b class="serif" style="font-size:19px">Schedule for <span id="wkLabel"></span></b>
    <div class="mini">Grades and plants are grouped customer-wise using each customer’s purchase history. Nothing is ever sent automatically: preview each email, then send it yourself.</div></div>
-   <div class="act"><span class="mini" id="wkMeta"></span><button id="wkRefresh" type="button">Refresh schedule</button></div></div>
-   <div class="mini">Included: every grade that is currently Available, plus production starts dated up to this Sunday. Production dated after Sunday is left out.</div></div>
+   <div class="act"><span class="mini" id="wkMeta"></span><button id="wkRefresh" type="button">Refresh schedule</button><button id="sendAllBtn" class="on" type="button" disabled>Send all mails</button></div></div>
+   <div class="mini">Included: Available and Production starts entries only when their availability / expected date falls within this Monday–Sunday week. Older and later dates are excluded. Send all mails sends only customers with verified email addresses that have not already been sent this week.</div></div>
   <div id="weeklyBody"></div></div>
 </section>
 </div>
@@ -371,9 +371,10 @@ async function loadMeta(quiet){if(!WEBAPP_URL)return;
   if(r.ok)META=r;else if(!quiet)alert("Could not load email status ("+(r.error||"unknown")+"). Make sure the latest CODE.GS is deployed as a New version.")}catch(x){}
  renderRecent();renderWeekly()}
 
-// Weekly schedule: Available (any age, dated up to Sunday or undated) + Production starts dated up to Sunday
-function plan(){const end=pd_(weekRange().end),uniq={},byC={};
- all().forEach(e=>{const d=pd_(e.d),ok=e.s==="Available"?(!d||d<=end):(e.s==="Production starts"&&d&&d<=end);if(!ok)return;
+// Weekly schedule: only entries whose availability / expected date falls inside Monday–Sunday.
+// This email filter is intentionally narrower than the main dashboard's live-availability view.
+function plan(){const range=weekRange(),start=pd_(range.start),end=pd_(range.end),uniq={},byC={};
+ all().forEach(e=>{const d=pd_(e.d),ok=(e.s==="Available"||e.s==="Production starts")&&d&&start&&end&&d>=start&&d<=end;if(!ok)return;
   const k=nm(e.g)+"|"+nm(e.p)+"|"+e.s,b=uniq[k];if(!b||(d&&(!pd_(b.d)||d>pd_(b.d))))uniq[k]=e});
  Object.values(uniq).forEach(e=>buyers(e.g,e.p).forEach(([name])=>{const key=ck(name),c=byC[key]=byC[key]||{name,key,items:[],seen:{}},k=nm(e.g)+"|"+nm(e.p)+"|"+e.s;
   if(!c.seen[k]){c.seen[k]=1;c.items.push({g:e.g,p:e.p,s:e.s,d:e.d||"",t:e.t})}}));
@@ -405,7 +406,7 @@ function renderWeekly(){const body=$("weeklyBody");if(!body)return;
  const sec=(title,hint,rows)=>rows.length?`<div class="panel wsec"><b class="serif" style="font-size:18px">${title} <span class="meta">(${rows.length})</span></b><div class="mini hint">${hint}</div>${rows.join("")}</div>`:"";
  const miss=by("missing").map(x=>`<div class="cu"><div><b>${esc(x.c.name)}</b><div class="mini">${esc(x.ct.reason)}</div></div><div>${lines(x.c)}</div><div class="act">${inp(x.c,"")}<button data-act="save" data-k="${x.c.key}" type="button">Save email</button></div></div>`);
  const ver=by("verify").map(x=>`<div class="cu"><div><b>${esc(x.c.name)}</b><div class="mini" style="color:#a45a06">${esc(x.ct.reason)}</div></div><div>${lines(x.c)}</div><div class="act">${inp(x.c,x.ct.email)}<button data-act="save" data-k="${x.c.key}" type="button">Save / confirm</button></div></div>`);
- const rdy=by("ready").map(x=>`<div class="cu"><div><b>${esc(x.c.name)}</b><div class="mini">${esc(x.ct.email)}</div>${x.sent&&x.sent.status==="Failed"?`<div class="mini" style="color:#a45a06">Last attempt failed${x.sent.error?": "+esc(x.sent.error):""}. You can try again.</div>`:""}</div><div>${lines(x.c)}</div><div class="act"><button class="on" data-act="preview" data-k="${x.c.key}" type="button">Preview &amp; send</button><button data-act="flag" data-k="${x.c.key}" type="button" title="This email address is wrong or not relevant">Wrong email</button></div></div>`);
+ const rdy=by("ready").map(x=>`<div class="cu"><div><b>${esc(x.c.name)}</b><div class="mini">${esc(x.ct.email)}</div>${x.sent&&x.sent.status==="Failed"?`<div class="mini" style="color:#a45a06">Last attempt failed${x.sent.error?": "+esc(x.sent.error):""}. You can try again.</div>`:""}</div><div>${lines(x.c)}</div><div class="act"><button data-act="send" data-k="${x.c.key}" type="button">Send</button><button class="on" data-act="preview" data-k="${x.c.key}" type="button">Preview &amp; send</button><button data-act="flag" data-k="${x.c.key}" type="button" title="This email address is wrong or not relevant">Wrong email</button></div></div>`);
  const snt=by("sent").map(x=>`<div class="cu"><div><b>${esc(x.c.name)}</b></div><div class="mini">Sent to ${esc(x.sent.to)} · ${esc(fdt(x.sent.at))} · by ${esc(x.sent.by)}</div><div class="act"><button data-act="preview" data-k="${x.c.key}" type="button">View</button></div></div>`);
  body.innerHTML=`<div class="kpis wsec"><div class="kpi"><div class="mono">Customers</div><div class="num">${S.length}</div><div class="mini">Match this week’s grades</div></div>
   <div class="kpi"><div class="mono">Ready to send</div><div class="num">${rdy.length}</div><div class="mini">Verified email on file</div></div>
@@ -413,12 +414,31 @@ function renderWeekly(){const body=$("weeklyBody");if(!body)return;
   <div class="kpi"><div class="mono">Sent this week</div><div class="num">${snt.length}</div><div class="mini">One email per customer</div></div></div>`
   +sec("A · Email missing","No email address recorded. Add one to move the customer to Ready to send.",miss)
   +sec("B · Email verification required","The address looks badly formatted or was marked wrong. Correct it, or confirm it is fine.",ver)
-  +sec("C · Ready to send","Preview the exact email, then press Send. Each customer is emailed once per week.",rdy)
+  +sec("C · Ready to send","Use Send to email this customer immediately, or Preview & send to inspect the complete email first. Each customer is emailed once per week.",rdy)
   +sec("Sent this week","Already emailed. These cannot be sent again for this week.",snt);
  Object.entries(keep).forEach(([id,v])=>{const i=$(id);if(i)i.value=v});
+ const bulk=$("sendAllBtn");if(bulk){bulk.disabled=!rdy.length;bulk.textContent=rdy.length?`Send all mails (${rdy.length})`:"Send all mails"}
  updateBanner()}
 
 const pay=c=>c.items.map(i=>({g:i.g,p:i.p,s:i.s,d:i.d}));
+function senderName(){const by=(localStorage.getItem("dscda-logged-by")||prompt("Your name (Sent by):")||"").trim();if(!by){alert("Enter your name so the send is recorded.");return ""}localStorage.setItem("dscda-logged-by",by);setUser(by);return by}
+async function sendCustomer(c,by){return await call({action:"send",customer:c.name,weekStart:weekRange().start,entries:pay(c),by})}
+$("sendAllBtn").onclick=async()=>{
+ const ready=plan().filter(c=>statusOf(c).state==="ready");
+ if(!ready.length){alert("There are no unsent customers with verified email addresses.");return}
+ const by=senderName();if(!by)return;
+ if(!confirm(`Send the weekly availability email to all ${ready.length} ready customers?\n\nEach customer will receive one separate email. Customers with missing or unverified addresses will be skipped. This action cannot be undone.`))return;
+ const btn=$("sendAllBtn"),old=btn.textContent;btn.disabled=true;let sent=0,failed=0,skipped=0,stop=false;
+ for(let i=0;i<ready.length;i++){
+  const c=ready[i];btn.textContent=`Sending ${i+1} of ${ready.length}…`;
+  try{
+   const r=await sendCustomer(c,by);
+   if(r.ok)sent++;else if(r.error==="duplicate")skipped++;else{failed++;if(r.error==="quota"){stop=true;break}}
+  }catch(err){failed++;if(String(err)==="pin"||String(err)==="cancel"){stop=true;break}}
+ }
+ btn.textContent=old;await loadMeta(false);
+ alert(`Bulk sending finished.\nSent: ${sent}\nFailed: ${failed}\nAlready sent / skipped: ${skipped}${stop?"\nStopped early because of an authorization, connection or daily quota issue.":""}`);
+};
 function closeM(){$("mdl").hidden=true;$("mFrame").srcdoc="";PV=null}
 async function openPreview(k){const c=KEY[k];if(!c)return;let r;
  try{r=await call({action:"preview",customer:c.name,weekStart:weekRange().start,entries:pay(c)})}catch(x){return}
@@ -448,6 +468,14 @@ $("weeklyBody").onclick=async e=>{const b=e.target.closest("button[data-act]");i
  if(a==="retry"){await loadMeta(false);return}
  if(!c)return;
  if(a==="preview"){await openPreview(k);return}
+ if(a==="send"){
+  if(statusOf(c).state!=="ready"){alert("This customer does not have a verified email address.");return}
+  if(!confirm(`Send the weekly availability email to ${c.name} now without opening the preview?`))return;
+  const by=senderName();if(!by)return;b.disabled=true;b.textContent="Sending…";
+  try{const r=await sendCustomer(c,by);if(r.error==="duplicate")alert("This customer was already emailed for this week.");else if(!r.ok)alert(r.error==="quota"?"The daily email limit has been reached. Try again tomorrow.":r.error==="send_failed"?"Sending failed: "+(r.detail||"unknown error"):"Could not send: "+(r.error||"unknown error"));}
+  catch(err){alert("Could not send the email. Please check the connection and email status.")}
+  await loadMeta(false);return;
+ }
  let call_=null;
  if(a==="save"){const i=$("em_"+k),v=(i.value||"").trim();if(!v){i.focus();return}call_={action:"saveEmail",customer:c.name,email:v}}
  if(a==="flag"){if(!confirm(`Mark the email for ${c.name} as wrong or not relevant?\nIt will move to “Email verification required” until you correct or confirm it.`))return;call_={action:"flagEmail",customer:c.name}}
