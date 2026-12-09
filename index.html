@@ -73,6 +73,14 @@ body.dark .workspace-tab{background:transparent}body.dark .workspace-tab.active,
 :focus-visible{outline:3px solid #60a5fa;outline-offset:2px}
 @media(max-width:760px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.w{padding:0 12px 40px}.cu{grid-template-columns:1fr}.top{flex-wrap:wrap}.top .search{order:3;flex-basis:100%}}
 @media print{.top,.tabbar,.hero,.note,#types,.grid>.card:first-child,.toolbar,button,a.btn{display:none!important}.tab-panel[hidden]{display:none!important}body{background:#fff}.card,.row,.panel{box-shadow:none;break-inside:avoid}.grid{display:block}}
+.wkb{margin:12px 0 0;padding:12px 16px;border-radius:12px;background:#e8f1ff;border:1px solid #b9d0f7;font-size:14px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}.wkb[hidden]{display:none}
+#mdl{position:fixed;inset:0;background:rgba(10,20,45,.55);display:grid;place-items:center;z-index:50;padding:16px}#mdl[hidden]{display:none}
+.mbox{background:#fff;border-radius:18px;padding:20px;width:min(760px,100%);max-height:92vh;overflow:auto}
+#mFrame{width:100%;height:400px;border:1px solid var(--bd);border-radius:10px;background:#fff}
+.mbox .go{width:auto;margin:0;padding:11px 24px}.go:disabled{opacity:.5;cursor:not-allowed}
+.wsec{margin-top:14px}.wsec .hint{margin:0 0 6px}
+body.dark .wkb{background:#1d3155;border-color:#405783}body.dark .mbox{background:#172747}
+@media print{.wkb,#mdl{display:none!important}}
 </style></head><body><div class="w">
 
 <div class="top"><div class="logo">DC</div><div class="brand"><b>DSCDA</b><span class="mono">Digital Operating System</span></div>
@@ -83,10 +91,13 @@ body.dark .workspace-tab{background:transparent}body.dark .workspace-tab.active,
 <nav class="tabbar" role="tablist" aria-label="Workspace sections">
  <button class="workspace-tab active" role="tab" aria-selected="true" data-tab="main">Main Workspace</button>
  <button class="workspace-tab" role="tab" aria-selected="false" data-tab="overview">Overview</button>
+ <button class="workspace-tab" role="tab" aria-selected="false" data-tab="weekly" id="tabWeekly">Weekly Email</button>
 </nav>
+<div class="wkb" id="wkBanner" role="status" hidden></div>
 
 <section class="tab-panel" id="panel-main">
 <div class="hero"><div class="mono">Polymer · Grade availability</div><h1 class="serif">Grade Availability Desk</h1>
+<div class="mini" id="lastUpd" style="margin:-2px 0 8px;opacity:.85"></div>
 <p>Log a grade once. Plant / Depot options are limited to locations with actual purchase history for the selected grade.</p></div>
 <div class="note" id="note" role="status" aria-live="polite"></div>
 <div class="sec"><div class="mono">Business lines</div><h2>Select a polymer family</h2><div class="cards" id="types"></div></div>
@@ -113,18 +124,37 @@ body.dark .workspace-tab{background:transparent}body.dark .workspace-tab.active,
    <div class="kpi"><div class="mono">Need attention</div><div class="num" id="kOld">—</div><div class="mini">Old, undated or no-buyer entries</div></div>
    <div class="kpi"><div class="mono">Latest entry</div><div class="num" id="kLast" style="font-size:18px">—</div><div class="mini" id="kLastHint"></div></div>
   </div></div>
+ <div class="sec"><div class="mono">Last 7 days</div><h2>Recent activity</h2>
+  <div class="panel"><div class="mini" id="recentSum" style="margin-bottom:6px"></div><div id="recentList"></div></div></div>
  <div class="sec"><div class="mono">By location</div><h2>What is available where</h2><div class="pcs" id="plantCards"></div></div>
  <div class="sec"><div class="mono">Sales action list</div><h2>Customers to contact</h2>
   <div class="panel"><div class="mini" style="margin-bottom:6px">Customers ranked by how many live grades they normally buy. Add a CONTACTS tab (Customer, Phone, Email) to get WhatsApp and email buttons.</div><div class="mini" id="contactStatus" style="margin-bottom:6px"></div><div id="callList"></div></div></div>
  <div class="sec"><div class="mono">Housekeeping</div><h2>Needs attention</h2><div class="panel" id="attention"></div></div>
 </section>
+
+<section class="tab-panel" id="panel-weekly" hidden>
+ <div class="sec"><div class="mono">Every Saturday</div><h2>Weekly customer emails</h2>
+  <div class="panel"><div class="top2"><div><b class="serif" style="font-size:19px">Schedule for <span id="wkLabel"></span></b>
+   <div class="mini">Grades and plants are grouped customer-wise using each customer’s purchase history. Nothing is ever sent automatically: preview each email, then send it yourself.</div></div>
+   <div class="act"><span class="mini" id="wkMeta"></span><button id="wkRefresh" type="button">Refresh schedule</button></div></div>
+   <div class="mini">Included: every grade that is currently Available, plus production starts dated up to this Sunday. Production dated after Sunday is left out.</div></div>
+  <div id="weeklyBody"></div></div>
+</section>
 </div>
+
+<div id="mdl" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+ <div class="top2"><h2 id="mTitle" style="margin:0">Email preview</h2><button id="mClose" type="button">Close</button></div>
+ <div class="mini" id="mTo"></div><div class="mini" id="mSub" style="margin-bottom:8px"></div>
+ <iframe id="mFrame" sandbox title="Email preview"></iframe>
+ <div class="note" id="mWarn" style="margin:12px 0 0"></div>
+ <div class="act" style="margin-top:12px"><button class="go" id="mSend" type="button">SEND EMAIL</button><span class="mini">Sends this one email to this customer only.</span></div>
+</div></div>
 
 <script>
 const SHEET_ID="10yxl_jOXOcqz-nFn5CxeN2hCDBNNXnQjhcTrPNw8XNk";
 const ALIAS={BINOLA:["BINOLA","GURGAON"]};
 const PLANTS=["Binola","Dadri","Kumaspur","Hazira","Jamnagar","Haridwar"];
-const WEBAPP_URL="https://script.google.com/macros/s/AKfycbwP8u2P-7QSZQ-ji1wDanvOPG0jLSTIyx9ARHLA0fIvqwVkNCzXTLYZbuL-01okCHZL/exec";
+const WEBAPP_URL="https://script.google.com/macros/s/AKfycbxBMeOC66IJiPlrFNBNzwQWuYQ2kprK8DedW0tPq0o9OtGMFUjiZqmLKnJag0ze4lCF/exec";
 const LS="dscda-manual-v1",REFRESH=5*60*1000;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -184,7 +214,7 @@ function form(){seg("ft",["PP","PE","PVC"],T,v=>{T=v;form()});fillGrades();fillP
 function segS(){seg("fs",["Available","Production starts"],S,v=>{S=v;segS()})}
 function clearG(){$("gradeSel").value="";$("gradeOther").hidden=true;$("gradeOther").value="";fillPlants();render()}
 function parseLog(rows){if(!rows.length||(rows[0][0]||"").trim()!="Timestamp")return[];
- return rows.slice(1).filter(r=>r[1]).map(r=>({id:"l"+r[1].trim(),t:r[2],g:r[3],p:r[4],s:r[5],d:(r[6]||"").trim(),loggedBy:(r[7]||"").trim(),shared:1}))}
+ return rows.slice(1).filter(r=>r[1]).map(r=>({id:"l"+r[1].trim(),t:r[2],g:r[3],p:r[4],s:r[5],d:(r[6]||"").trim(),loggedBy:(r[7]||"").trim(),ts:(r[0]||"").trim(),shared:1}))}
 const ck=s=>s.toUpperCase().replace(/\(P\)/g," ").replace(/[^A-Z0-9 ]/g," ").replace(/\b(PVT|PRIVATE|LTD|LIMITED|LLP|P)\b/g," ").replace(/\s+/g,"");
 const ph=v=>{let d=(v||"").replace(/\D/g,"");if(d.length===11&&d[0]==="0")d=d.slice(1);return d.length===10?"91"+d:d};
 function parseContacts_old(rows){if(!rows.length)return[];const h=rows[0].map(x=>(x||"").trim().toUpperCase());
@@ -274,7 +304,7 @@ const hit=Object.keys(byC).filter(c=>CONTACTS.some(x=>x.key===ck(c))).length;
  if(nod.length)items.push(`<b>${nod.length} without a date.</b> Add the availability or production date in the sheet: ${more(nod.map(e=>e.g+" ("+e.p+")"))}.`);
  if(nob.length)items.push(`<b>${nob.length} with no matching customers.</b> No past orders for that grade at that plant, so nobody can be notified: ${more(nob.map(e=>e.g+" ("+e.p+")"))}.`);
  if(miss.length)items.push(`<b>${miss.length} grades sold but not in the master list.</b> Add them to the PP/PE/PVC columns of SUPPORT: ${more(miss)}.`);
- $("attention").innerHTML=items.length?items.map(i=>`<div class="att">${i}</div>`).join(""):'<div class="att">✓ All clear. Nothing needs attention.</div>'}
+ $("attention").innerHTML=items.length?items.map(i=>`<div class="att">${i}</div>`).join(""):'<div class="att">✓ All clear. Nothing needs attention.</div>';renderRecent()}
 function exportCsv(){const rows=[["Family","Grade","Plant / Depot","Status","Date","Logged by"],...filtered().map(e=>[e.t,e.g,e.p,e.s,e.d||"",e.loggedBy||""])];
  const out=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\r\n"),a=document.createElement("a");
  a.href=URL.createObjectURL(new Blob([out],{type:"text/csv;charset=utf-8"}));a.download="DSCDA_Grade_Availability.csv";a.click();URL.revokeObjectURL(a.href)}
@@ -285,7 +315,7 @@ async function load(){const n=$("note");
   if(WEBAPP_URL){try{E=[...E,...parseLog(csv(await fetch(url("LOG")).then(r=>r.text())))]}catch(x){}}
   n.style.display="none";$("sync").textContent="Synced "+new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}
  catch(e){n.style.display="block";n.textContent="Couldn’t read the Google Sheet. Open it → Share → set “Anyone with the link: Viewer”, then reload.";$("sync").textContent="Offline"}
- form();populateFilters();render()}
+ form();populateFilters();render();renderWeekly();await loadMeta(true)}
 $("q").oninput=e=>{Q=e.target.value;render()};
 $("gradeSel").onchange=()=>{$("gradeOther").hidden=$("gradeSel").value!="__o";if(!$("gradeOther").hidden)$("gradeOther").focus();$("plantSel").value="";fillPlants();render()};
 $("plantSel").onchange=()=>{$("plantOther").hidden=$("plantSel").value!="__o";if(!$("plantOther").hidden)$("plantOther").focus();render()};
@@ -296,7 +326,7 @@ $("add").onclick=async()=>{const g=getG(),p=getP();if(!g){$("gradeSel").focus();
  if(!by){alert("Enter your name to keep an audit trail.");return}localStorage.setItem("dscda-logged-by",by);setUser(by);
  const e={t:GT[nm(g)]||T,g:g.toUpperCase(),p:tc(p),d:$("date").value,s:S,loggedBy:by},btn=$("add");
  if(WEBAPP_URL){btn.textContent="SAVING…";btn.disabled=true;
-  try{const r=await post({action:"add",...e});E.push({...e,id:"l"+r.id,shared:1})}catch(x){btn.textContent="ADD TO BOARD →";btn.disabled=false;return}
+  try{const r=await post({action:"add",...e});E.push({...e,id:"l"+r.id,shared:1,ts:new Date().toISOString()})}catch(x){btn.textContent="ADD TO BOARD →";btn.disabled=false;return}
   btn.textContent="ADD TO BOARD →";btn.disabled=false}
  else{manual.push({...e,id:"m"+Date.now()});try{localStorage.setItem(LS,JSON.stringify(manual))}catch(x){}}
  lastAdded=WEBAPP_URL?E[E.length-1]:manual[manual.length-1];populateFilters();fillGrades();fillPlants();render();
@@ -309,8 +339,123 @@ $("clearFilters").onclick=()=>{["filterPlant","filterStatus","dateFrom","dateTo"
 $("exportBtn").onclick=exportCsv;$("printBtn").onclick=()=>window.print();
 document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("q").focus()}});
 function activateTab(name){document.querySelectorAll(".workspace-tab").forEach(b=>{const on=b.dataset.tab===name;b.classList.toggle("active",on);b.setAttribute("aria-selected",on)});
- document.querySelectorAll(".tab-panel").forEach(p=>p.hidden=p.id!=="panel-"+name);try{sessionStorage.setItem("dscda-active-tab",name)}catch(e){}if(name==="overview")updateOverview()}
+ document.querySelectorAll(".tab-panel").forEach(p=>p.hidden=p.id!=="panel-"+name);try{sessionStorage.setItem("dscda-active-tab",name)}catch(e){}if(name==="overview")updateOverview();if(name==="weekly"){renderWeekly();if(!META)loadMeta(false)}}
 document.querySelectorAll(".workspace-tab").forEach(b=>b.onclick=()=>activateTab(b.dataset.tab));
 try{const t=sessionStorage.getItem("dscda-active-tab");if(t==="overview")activateTab(t)}catch(e){}
+/* ===== Last 7 days · last data update · weekly customer email ===== */
+let META=null,KEY={},PV=null;
+const fdt=s=>{const d=new Date(s);return isNaN(d)?"":d.toLocaleString("en-IN",{day:"2-digit",month:"short",year:"numeric",hour:"numeric",minute:"2-digit",hour12:true})};
+const ymd=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+function weekNow(){const t=new Date();t.setHours(0,0,0,0);const u=t.getDay()||7,s=new Date(t);s.setDate(t.getDate()+(u===6?2:u===7?1:-(u-1)));const e=new Date(s);e.setDate(s.getDate()+6);return{start:ymd(s),end:ymd(e)}}
+const weekRange=()=>META&&META.week?META.week:weekNow();
+const wkLabel=()=>{const w=weekRange();return fd(w.start)+" – "+fd(w.end)};
+
+// Last 7 days: based on the LOG Timestamp (column A), never on the availability date
+function recent(){const lim=Date.now()-7*864e5;return E.filter(e=>e.shared&&e.ts&&new Date(e.ts).getTime()>=lim).sort((a,b)=>new Date(b.ts)-new Date(a.ts))}
+function showLast(){let t=META&&META.lastUpdate&&META.lastUpdate.text;
+ if(!t){const ms=E.filter(e=>e.ts).map(e=>new Date(e.ts).getTime()).filter(x=>x>0);
+  if(ms.length){const d=new Date(Math.max(...ms));t=d.toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"})+" at "+d.toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit",hour12:true})}}
+ $("lastUpd").textContent=t?"Last data update: "+t:""}
+function renderRecent(){const R=recent(),n=R.length,av=R.filter(e=>e.s==="Available").length,pr=R.filter(e=>e.s==="Production starts").length;
+ $("recentSum").innerHTML=`<b>${n}</b> entr${n==1?"y":"ies"} logged in the last 7 days${n?` · ${av} available · ${pr} production starts`:""}. Currently relevant availability stays on the board regardless of age; older log entries are kept in the sheet.`;
+ $("recentList").innerHTML=R.slice(0,50).map(e=>`<div class="att"><span class="tag ${esc(e.t)}">${esc(e.t)}</span><b>${esc(e.g)}</b> · ${esc(e.p)} <span class="pill ${e.s==="Available"?"":"w"}">${esc(e.s)}</span> · ${esc(fd(e.d))}<div class="mini">Logged ${esc(fdt(e.ts))}${e.loggedBy?" by "+esc(e.loggedBy):""}</div></div>`).join("")||'<div class="empty">Nothing logged in the last 7 days.</div>';
+ showLast()}
+
+// calls to the Apps Script for the new features (shows no alert for ordinary errors; the caller decides)
+async function call(o,quiet){let pin=localStorage.getItem("dscda-pin");if(!pin){if(quiet)throw"nopin";pin=prompt("Team passcode:");if(!pin)throw"cancel"}
+ const r=await fetch(WEBAPP_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({...o,pin})}).then(r=>r.json());
+ if(r.error==="pin"){localStorage.removeItem("dscda-pin");if(!quiet)alert("Wrong passcode.");throw"pin"}
+ localStorage.setItem("dscda-pin",pin);return r}
+async function loadMeta(quiet){if(!WEBAPP_URL)return;
+ try{const r=await call({action:"meta"},quiet);
+  if(r.ok)META=r;else if(!quiet)alert("Could not load email status ("+(r.error||"unknown")+"). Make sure the latest CODE.GS is deployed as a New version.")}catch(x){}
+ renderRecent();renderWeekly()}
+
+// Weekly schedule: Available (any age, dated up to Sunday or undated) + Production starts dated up to Sunday
+function plan(){const end=pd_(weekRange().end),uniq={},byC={};
+ all().forEach(e=>{const d=pd_(e.d),ok=e.s==="Available"?(!d||d<=end):(e.s==="Production starts"&&d&&d<=end);if(!ok)return;
+  const k=nm(e.g)+"|"+nm(e.p)+"|"+e.s,b=uniq[k];if(!b||(d&&(!pd_(b.d)||d>pd_(b.d))))uniq[k]=e});
+ Object.values(uniq).forEach(e=>buyers(e.g,e.p).forEach(([name])=>{const key=ck(name),c=byC[key]=byC[key]||{name,key,items:[],seen:{}},k=nm(e.g)+"|"+nm(e.p)+"|"+e.s;
+  if(!c.seen[k]){c.seen[k]=1;c.items.push({g:e.g,p:e.p,s:e.s,d:e.d||"",t:e.t})}}));
+ KEY={};
+ return Object.values(byC).sort((a,b)=>a.name.localeCompare(b.name)).map(c=>{c.items.sort((x,y)=>x.g.localeCompare(y.g)||x.p.localeCompare(y.p));KEY[c.key]=c;return c})}
+function statusOf(c){const sent=(META&&META.sent&&META.sent[c.key])||null,ct=(META&&META.contacts&&META.contacts[c.key])||{status:"missing",email:"",reason:"Not in CONTACTS"};
+ return{sent,ct,state:sent&&sent.status==="Sent"?"sent":ct.status==="ok"?"ready":ct.status==="verify"?"verify":"missing"}}
+
+// Saturday notification; stays visible Sunday and Monday while customers are still unsent
+function updateBanner(){const b=$("wkBanner"),day=new Date().getDay(),P=plan(),lab=wkLabel(),pend=META?P.filter(c=>statusOf(c).state!=="sent"):P;
+ $("tabWeekly").textContent="Weekly Email"+(META&&pend.length?` (${pend.length})`:"");
+ if(!(day===6||day===0||day===1)||!P.length){b.hidden=true;return}
+ let txt;
+ if(META){const ready=pend.filter(c=>statusOf(c).state==="ready").length,need=pend.length-ready;
+  if(!pend.length){if(day!==6){b.hidden=true;return}txt=`✓ All ${P.length} customer emails for <b>${esc(lab)}</b> have been sent.`}
+  else txt=`<b>Weekly emails to review:</b> ${pend.length} of ${P.length} customers still to email for <b>${esc(lab)}</b> — ${ready} ready to send${need?`, ${need} need an email address added or checked`:""}.`}
+ else txt=`<b>Weekly email schedule</b> for <b>${esc(lab)}</b> is ready to prepare — ${P.length} customers. Open Weekly Email to review and send.`;
+ b.innerHTML=`<span>${txt}</span><button type="button" onclick="activateTab('weekly')">Open Weekly Email</button>`;b.hidden=false}
+
+function renderWeekly(){const body=$("weeklyBody");if(!body)return;
+ const keep={};body.querySelectorAll("input[data-k]").forEach(i=>keep[i.id]=i.value);
+ const P=plan();$("wkLabel").textContent=wkLabel();$("wkMeta").textContent=META&&META.quota!=null?"Email quota left today: "+META.quota:"";
+ if(!P.length){body.innerHTML='<div class="empty">No customers match this week’s availability yet.</div>';updateBanner();return}
+ if(!META){body.innerHTML=`<div class="panel wsec"><div class="mini" style="margin-bottom:8px">${P.length} customers match this week’s schedule. Load the email status (team passcode needed) to check addresses and send. If it does not load, confirm the latest CODE.GS is deployed as a New version.</div><button data-act="retry" type="button" class="on">Load email status</button></div>`;updateBanner();return}
+ const S=P.map(c=>({c,...statusOf(c)})),by=s=>S.filter(x=>x.state===s);
+ const chipsOf=c=>c.items.map(i=>`<span class="chip ${i.s==="Available"?"av":"up"}" title="${esc(i.s)}">${esc(i.g)}<small>${esc(i.p)}${i.s==="Production starts"?" · "+esc(fd(i.d)):""}</small></span>`).join("");
+ const lines=c=>`<details><summary class="mini" style="cursor:pointer">${c.items.length} grade / plant line${c.items.length>1?"s":""}</summary>${chipsOf(c)}</details>`;
+ const inp=(c,v)=>`<input class="f" data-k="${c.key}" id="em_${c.key}" type="email" placeholder="name@company.com" value="${esc(v||"")}" style="width:220px">`;
+ const sec=(title,hint,rows)=>rows.length?`<div class="panel wsec"><b class="serif" style="font-size:18px">${title} <span class="meta">(${rows.length})</span></b><div class="mini hint">${hint}</div>${rows.join("")}</div>`:"";
+ const miss=by("missing").map(x=>`<div class="cu"><div><b>${esc(x.c.name)}</b><div class="mini">${esc(x.ct.reason)}</div></div><div>${lines(x.c)}</div><div class="act">${inp(x.c,"")}<button data-act="save" data-k="${x.c.key}" type="button">Save email</button></div></div>`);
+ const ver=by("verify").map(x=>`<div class="cu"><div><b>${esc(x.c.name)}</b><div class="mini" style="color:#a45a06">${esc(x.ct.reason)}</div></div><div>${lines(x.c)}</div><div class="act">${inp(x.c,x.ct.email)}<button data-act="save" data-k="${x.c.key}" type="button">Save / confirm</button></div></div>`);
+ const rdy=by("ready").map(x=>`<div class="cu"><div><b>${esc(x.c.name)}</b><div class="mini">${esc(x.ct.email)}</div>${x.sent&&x.sent.status==="Failed"?`<div class="mini" style="color:#a45a06">Last attempt failed${x.sent.error?": "+esc(x.sent.error):""}. You can try again.</div>`:""}</div><div>${lines(x.c)}</div><div class="act"><button class="on" data-act="preview" data-k="${x.c.key}" type="button">Preview &amp; send</button><button data-act="flag" data-k="${x.c.key}" type="button" title="This email address is wrong or not relevant">Wrong email</button></div></div>`);
+ const snt=by("sent").map(x=>`<div class="cu"><div><b>${esc(x.c.name)}</b></div><div class="mini">Sent to ${esc(x.sent.to)} · ${esc(fdt(x.sent.at))} · by ${esc(x.sent.by)}</div><div class="act"><button data-act="preview" data-k="${x.c.key}" type="button">View</button></div></div>`);
+ body.innerHTML=`<div class="kpis wsec"><div class="kpi"><div class="mono">Customers</div><div class="num">${S.length}</div><div class="mini">Match this week’s grades</div></div>
+  <div class="kpi"><div class="mono">Ready to send</div><div class="num">${rdy.length}</div><div class="mini">Verified email on file</div></div>
+  <div class="kpi"><div class="mono">Email to fix</div><div class="num">${miss.length+ver.length}</div><div class="mini">${miss.length} missing · ${ver.length} to verify</div></div>
+  <div class="kpi"><div class="mono">Sent this week</div><div class="num">${snt.length}</div><div class="mini">One email per customer</div></div></div>`
+  +sec("A · Email missing","No email address recorded. Add one to move the customer to Ready to send.",miss)
+  +sec("B · Email verification required","The address looks badly formatted or was marked wrong. Correct it, or confirm it is fine.",ver)
+  +sec("C · Ready to send","Preview the exact email, then press Send. Each customer is emailed once per week.",rdy)
+  +sec("Sent this week","Already emailed. These cannot be sent again for this week.",snt);
+ Object.entries(keep).forEach(([id,v])=>{const i=$(id);if(i)i.value=v});
+ updateBanner()}
+
+const pay=c=>c.items.map(i=>({g:i.g,p:i.p,s:i.s,d:i.d}));
+function closeM(){$("mdl").hidden=true;$("mFrame").srcdoc="";PV=null}
+async function openPreview(k){const c=KEY[k];if(!c)return;let r;
+ try{r=await call({action:"preview",customer:c.name,weekStart:weekRange().start,entries:pay(c)})}catch(x){return}
+ if(r.error){alert("Preview failed: "+r.error);return}
+ PV={k,name:c.name,json:JSON.stringify(pay(c)),weekStart:weekRange().start};
+ $("mTitle").textContent=c.name;
+ $("mTo").innerHTML="<b>To:</b> "+(r.to&&r.to.length?r.to.map(esc).join(", "):esc(r.email||"— no address —"));
+ $("mSub").innerHTML="<b>Subject:</b> "+esc(r.subject);$("mFrame").srcdoc=r.html;
+ let msg="";if(r.alreadySent)msg=`Already sent on ${esc(fdt(r.alreadySent.at))} by ${esc(r.alreadySent.by)}. It cannot be sent again for this week.`;
+ else if(r.status!=="ok")msg="This email address must be added or checked before sending.";
+ const w=$("mWarn");w.style.display=msg?"block":"none";w.innerHTML=msg;
+ $("mSend").disabled=!!msg;$("mSend").textContent="SEND EMAIL";$("mdl").hidden=false}
+$("mSend").onclick=async()=>{if(!PV)return;const c=KEY[PV.k];
+ if(!c||JSON.stringify(pay(c))!==PV.json){alert("Availability has changed since this preview was opened. Close it and open the preview again to see the refreshed schedule.");return}
+ const by=(localStorage.getItem("dscda-logged-by")||prompt("Your name (Sent by):")||"").trim();
+ if(!by){alert("Enter your name so the send is recorded.");return}localStorage.setItem("dscda-logged-by",by);setUser(by);
+ const btn=$("mSend");btn.disabled=true;btn.textContent="SENDING…";let r;
+ try{r=await call({action:"send",customer:PV.name,weekStart:PV.weekStart,entries:JSON.parse(PV.json),by})}catch(x){btn.disabled=false;btn.textContent="SEND EMAIL";return}
+ if(r.ok){closeM()}
+ else if(r.error==="duplicate"){alert("This customer was already emailed for this week.");closeM()}
+ else{btn.disabled=false;btn.textContent="SEND EMAIL";
+  alert(r.error==="send_failed"?"Sending failed: "+(r.detail||"unknown error")+"\nIt has been logged as failed. You can try again.":r.error==="quota"?"The daily email limit has been reached. Try again tomorrow.":r.error&&r.error.indexOf("email_")===0?"The email address must be added or checked first.":"Could not send: "+r.error)}
+ await loadMeta(false)};
+$("mClose").onclick=closeM;$("mdl").onclick=e=>{if(e.target.id==="mdl")closeM()};
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("mdl").hidden)closeM()});
+$("weeklyBody").onclick=async e=>{const b=e.target.closest("button[data-act]");if(!b)return;const a=b.dataset.act,k=b.dataset.k,c=KEY[k];
+ if(a==="retry"){await loadMeta(false);return}
+ if(!c)return;
+ if(a==="preview"){await openPreview(k);return}
+ let call_=null;
+ if(a==="save"){const i=$("em_"+k),v=(i.value||"").trim();if(!v){i.focus();return}call_={action:"saveEmail",customer:c.name,email:v}}
+ if(a==="flag"){if(!confirm(`Mark the email for ${c.name} as wrong or not relevant?\nIt will move to “Email verification required” until you correct or confirm it.`))return;call_={action:"flagEmail",customer:c.name}}
+ if(!call_)return;
+ b.disabled=true;
+ try{const r=await call(call_);if(r.error)alert(r.error==="invalid_email"?"That does not look like a valid email address. Please check it.":"Could not save: "+r.error)}catch(x){}
+ await loadMeta(false)};
+$("wkRefresh").onclick=async()=>{await load();if(!META)await loadMeta(false)};
+
 load();setInterval(load,REFRESH);
 </script></body></html>
