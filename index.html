@@ -159,7 +159,7 @@ const LS="dscda-manual-v1",REFRESH=5*60*1000;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const nm=s=>s.toUpperCase().replace(/\s/g,"");
-const url=s=>`https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${s}&headers=0`;
+const url=s=>`https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${s}&headers=${s==="CONTACTS"?1:0}`;
 function csv(t){const R=[];let r=[],c="",q=false;for(let i=0;i<t.length;i++){const x=t[i];
  if(q){if(x=='"'){if(t[i+1]=='"'){c+='"';i++}else q=false}else c+=x}
  else if(x=='"')q=true;else if(x==",")(r.push(c),c="");else if(x=="\n")(r.push(c),R.push(r),r=[],c="");else if(x!="\r")c+=x}
@@ -217,9 +217,6 @@ function parseLog(rows){if(!rows.length||(rows[0][0]||"").trim()!="Timestamp")re
  return rows.slice(1).filter(r=>r[1]).map(r=>({id:"l"+r[1].trim(),t:r[2],g:r[3],p:r[4],s:r[5],d:(r[6]||"").trim(),loggedBy:(r[7]||"").trim(),ts:(r[0]||"").trim(),shared:1}))}
 const ck=s=>s.toUpperCase().replace(/\(P\)/g," ").replace(/[^A-Z0-9 ]/g," ").replace(/\b(PVT|PRIVATE|LTD|LIMITED|LLP|P)\b/g," ").replace(/\s+/g,"");
 const ph=v=>{let d=(v||"").replace(/\D/g,"");if(d.length===11&&d[0]==="0")d=d.slice(1);return d.length===10?"91"+d:d};
-function parseContacts_old(rows){if(!rows.length)return[];const h=rows[0].map(x=>(x||"").trim().toUpperCase());
- const ci=h.findIndex(x=>x.includes("CUSTOMER")),pi=h.findIndex(x=>/PHONE|MOBILE|WHATSAPP/.test(x)),ei=h.findIndex(x=>x.includes("EMAIL"));if(ci<0)return[];
- return rows.slice(1).filter(r=>r[ci]).map(r=>({customer:pretty(r[ci]),phone:pi>=0?(r[pi]||"").replace(/\D/g,""):"",email:ei>=0?(r[ei]||"").trim():""}))}
 function parseContacts(rows){const re=/CUSTOMER|PARTY|COMPANY|NAME/;
  const hi=rows.slice(0,6).findIndex(r=>r.some(c=>re.test((c||"").toUpperCase())));if(hi<0)return[];
  const h=rows[hi].map(x=>(x||"").trim().toUpperCase());
@@ -315,12 +312,16 @@ async function load(){const n=$("note");
   if(WEBAPP_URL){try{E=[...E,...parseLog(csv(await fetch(url("LOG")).then(r=>r.text())))]}catch(x){}}
   n.style.display="none";$("sync").textContent="Synced "+new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}
  catch(e){n.style.display="block";n.textContent="Couldn’t read the Google Sheet. Open it → Share → set “Anyone with the link: Viewer”, then reload.";$("sync").textContent="Offline"}
- form();populateFilters();render();renderWeekly();await loadMeta(true)}
+ const keep=["gradeSel","gradeOther","plantSel","plantOther"].map(id=>$(id).value);
+ form();
+ if(keep[0]){$("gradeSel").value=keep[0];$("gradeOther").value=keep[1];$("gradeOther").hidden=keep[0]!=="__o";fillPlants();
+  $("plantSel").value=keep[2];$("plantOther").value=keep[3];$("plantOther").hidden=keep[2]!=="__o"}
+ populateFilters();render();renderWeekly();await loadMeta(true)}
 $("q").oninput=e=>{Q=e.target.value;render()};
 $("gradeSel").onchange=()=>{$("gradeOther").hidden=$("gradeSel").value!="__o";if(!$("gradeOther").hidden)$("gradeOther").focus();$("plantSel").value="";fillPlants();render()};
 $("plantSel").onchange=()=>{$("plantOther").hidden=$("plantSel").value!="__o";if(!$("plantOther").hidden)$("plantOther").focus();render()};
 $("gradeOther").oninput=()=>{fillPlants();render()};$("plantOther").oninput=render;
-$("date").value=new Date().toISOString().slice(0,10);
+$("date").value=new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
 $("add").onclick=async()=>{const g=getG(),p=getP();if(!g){$("gradeSel").focus();return}if(!p){$("plantSel").focus();return}
  const by=(localStorage.getItem("dscda-logged-by")||prompt("Your name (Logged by):")||"").trim();
  if(!by){alert("Enter your name to keep an audit trail.");return}localStorage.setItem("dscda-logged-by",by);setUser(by);
@@ -533,4 +534,5 @@ $("waBody").onclick=e=>{const b=e.target.closest("button[data-wa]");if(!b)return
  const log=waLog();log[k]={at:new Date().toISOString(),by:localStorage.getItem("dscda-logged-by")||""};
  try{localStorage.setItem(waStore(),JSON.stringify(log))}catch(x){}renderWA()};
 
-</script></body></html>
+</script>
+</body></html>
