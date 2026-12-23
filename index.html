@@ -486,4 +486,51 @@ $("weeklyBody").onclick=async e=>{const b=e.target.closest("button[data-act]");i
 $("wkRefresh").onclick=async()=>{await load();if(!META)await loadMeta(false)};
 
 load();setInterval(load,REFRESH);
+</script>
+<!-- WhatsApp add-on: paste just above </body> -->
+<script>
+const mobiles=v=>[...new Set(String(v||"").split(/[,\/;&|\n]+/).map(ph).filter(n=>/^91[6-9]\d{9}$/.test(n)))];
+parseContacts=function(rows){const re=/CUSTOMER|PARTY|COMPANY|NAME/;
+ const hi=rows.slice(0,6).findIndex(r=>r.some(c=>re.test((c||"").toUpperCase())));if(hi<0)return[];
+ const h=rows[hi].map(x=>(x||"").trim().toUpperCase());
+ let ci=h.findIndex(x=>x.includes("CUSTOMER"));if(ci<0)ci=h.findIndex(x=>re.test(x));
+ const pi=h.findIndex(x=>/PHONE|MOBILE|WHATSAPP|CONTACT/.test(x)&&!/OPT/.test(x)),ei=h.findIndex(x=>x.includes("MAIL")),oi=h.findIndex(x=>/OPT/.test(x));
+ const out=rows.slice(hi+1).filter(r=>(r[ci]||"").trim()).map(r=>{const phones=pi>=0?mobiles(r[pi]):[];
+  return{customer:r[ci].trim(),key:ck(r[ci]),phones,optOut:oi>=0&&/^\s*N/i.test(r[oi]||""),email:ei>=0?(r[ei]||"").trim():""}});
+ // Overview button: only when the company has exactly one number
+ out.forEach(x=>{const n=[...new Set(out.filter(y=>y.key===x.key).flatMap(y=>y.phones))];x.phone=n.length===1&&!out.some(y=>y.key===x.key&&y.optOut)?n[0]:""});
+ return out};
+// all numbers for one company across every matching CONTACTS row
+function waInfo(key){const m=CONTACTS.filter(x=>x.key===key);return{phones:[...new Set(m.flatMap(x=>x.phones))],optOut:m.some(x=>x.optOut),email:(m.find(x=>x.email)||{}).email||""}}
+// WhatsApp click-to-send: opens a typed message; the user presses Send in WhatsApp.
+const WAPICK={};
+const waStore=()=>"dscda-wa-"+weekRange().start;
+function waLog(){try{return JSON.parse(localStorage.getItem(waStore())||"{}")}catch(e){return{}}}
+const waText=c=>`Hello ${c.name},\nGrade availability for ${wkLabel()}:\n`+c.items.map(i=>`• ${i.g} – ${i.s==="Available"?"available":"production starts"} at ${i.p}${i.d?" ("+fd(i.d)+")":""}`).join("\n")+"\nReply to this message for details.\n– DSCDA";
+function renderWA(){const box=$("waBody");if(!box)return;const P=plan(),log=waLog();if(!P.length){box.innerHTML="";return}
+ let ready=0,opened=0;
+ const rows=P.map(c=>{const w=waInfo(c.key),done=log[c.key],n=w.phones;if(done)opened++;
+  let note="",act="";
+  if(w.optOut)note="Opted out of WhatsApp";
+  else if(!n.length)note="No valid mobile number in CONTACTS";
+  else{ready++;
+   if(n.length>1){note="More than one number. Choose the right one.";
+    act=`<select data-pick="${c.key}" aria-label="WhatsApp number for ${esc(c.name)}" style="width:auto"><option value="">Choose number</option>${n.map(x=>`<option value="${x}" ${WAPICK[c.key]===x?"selected":""}>+${x}</option>`).join("")}</select>`}
+   else note="+"+n[0];
+   act+=`<button data-wa="${c.key}" type="button" class="${done?"":"on"}">${done?"Open again":"Open WhatsApp"}</button>`}
+  return `<div class="cu"><div><b>${esc(c.name)}</b><div class="mini">${esc(note)}</div>${done?`<div class="mini">Opened ${esc(fdt(done.at))}${done.by?" by "+esc(done.by):""}</div>`:""}</div>
+  <details><summary class="mini" style="cursor:pointer">Preview message</summary><div class="mini" style="white-space:pre-wrap">${esc(waText(c))}</div></details><div class="act">${act}</div></div>`});
+ const open=[...box.querySelectorAll("details")].map(d=>d.open);
+ box.innerHTML=`<div class="panel wsec"><b class="serif" style="font-size:18px">WhatsApp this week</b><div class="mini hint">${ready} of ${P.length} customers have a number. ${opened} opened on this device. Press Send inside WhatsApp; the dashboard cannot confirm delivery.</div>${rows.join("")}</div>`;
+ box.querySelectorAll("details").forEach((d,i)=>d.open=!!open[i])}
+document.getElementById("weeklyBody").insertAdjacentHTML("afterend",'<div id="waBody"></div>');
+const baseRenderWeekly=renderWeekly;
+renderWeekly=function(){baseRenderWeekly();renderWA()};
+$("waBody").onchange=e=>{const k=e.target.dataset.pick;if(k)WAPICK[k]=e.target.value};
+$("waBody").onclick=e=>{const b=e.target.closest("button[data-wa]");if(!b)return;const k=b.dataset.wa,c=plan().find(x=>x.key===k);if(!c)return;
+ const n=waInfo(k).phones,to=n.length===1?n[0]:WAPICK[k];if(!to){alert("Choose the number first.");return}
+ window.open(`https://wa.me/${to}?text=${encodeURIComponent(waText(c))}`,"_blank","noopener");
+ const log=waLog();log[k]={at:new Date().toISOString(),by:localStorage.getItem("dscda-logged-by")||""};
+ try{localStorage.setItem(waStore(),JSON.stringify(log))}catch(x){}renderWA()};
+
 </script></body></html>
